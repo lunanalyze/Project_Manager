@@ -1,0 +1,575 @@
+<!doctype html>
+<!-- project-map 산출물 — Project_Manager. /project-map 로 재생성. 자립형(외부 의존 0). -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Manager · 프로젝트 맵</title>
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#f6f7f9; --panel:#fff; --border:#e4e7ee; --text:#1f2733; --muted:#667085; --code:#f1f3f7;
+    --edge:#9aa4b2; --hl:#0f172a;
+    --entry:#2563eb; --endpoint:#7c3aed; --engine:#0d9488; --data:#d97706; --external:#e11d48; --job:#475569;
+    --radius:.6rem;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;line-height:1.55}
+  .pm{max-width:1160px;margin:0 auto;padding:32px 24px 56px}
+  .pm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .pm-head h1{font-size:1.8rem;margin:0 0 4px}
+  .pm-sub2{color:var(--muted);font-size:13px;margin:0}
+  .pm-badge{font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;
+    background:color-mix(in srgb,var(--endpoint) 16%,#fff);color:var(--endpoint)}
+
+  .pm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 8px}
+  .pm-stat{border:1px solid var(--border);border-radius:calc(var(--radius) + 2px);background:var(--panel);padding:13px 15px}
+  .pm-stat b{display:block;font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .pm-stat span{font-size:12px;color:var(--muted)}
+
+  .pm-features{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
+  .pm-features .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-right:2px}
+  .pm-chip{font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);
+    background:var(--panel);color:var(--text);cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+  .pm-chip:hover{border-color:color-mix(in srgb,var(--endpoint) 45%,var(--border));background:var(--code)}
+  .pm-chip.on{background:color-mix(in srgb,var(--endpoint) 14%,#fff);
+    border-color:color-mix(in srgb,var(--endpoint) 45%,transparent);color:var(--endpoint);font-weight:700}
+  .pm-featcap{margin-top:9px;font-size:12.5px;color:var(--muted);padding:8px 12px;
+    border:1px solid var(--border);border-left:3px solid var(--endpoint);border-radius:8px;background:var(--panel)}
+  .pm-featcap b{color:var(--text);font-weight:700}
+
+  .pm-viewport{position:relative;height:78vh;min-height:520px;margin-top:12px;overflow:hidden;
+    border:1px solid var(--border);border-radius:calc(var(--radius) + 3px);background:
+    radial-gradient(circle, color-mix(in srgb,var(--border) 55%,transparent) 1px, transparent 1px) 0 0/22px 22px,
+    var(--panel);cursor:grab;touch-action:none;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .pm-viewport.grabbing{cursor:grabbing}
+  .pm-canvas{transform-origin:0 0;will-change:transform;width:max-content}
+
+  .pm-zoom{position:absolute;right:12px;bottom:12px;z-index:8;display:flex;flex-direction:column;gap:6px}
+  .pm-zoom button{width:36px;height:36px;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--border);background:var(--panel);border-radius:9px;font-size:17px;line-height:1;
+    cursor:pointer;color:var(--text);box-shadow:0 2px 6px rgba(15,23,42,.12)}
+  .pm-zoom button:hover{background:var(--code)}
+  .pm-zoom .pm-zval{font-size:10.5px;font-weight:700;color:var(--muted);text-align:center;
+    background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:3px 0}
+  .pm-hint{position:absolute;left:12px;bottom:12px;z-index:8;font-size:11px;color:var(--muted);
+    background:color-mix(in srgb,var(--panel) 82%,transparent);padding:4px 9px;border-radius:7px;border:1px solid var(--border)}
+
+  .pm-graph{position:relative;display:flex;flex-direction:row;align-items:center;gap:148px;padding:44px 52px}
+  #pm-edges,#pm-edges-top,#pm-labels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  #pm-edges{z-index:0}
+  #pm-edges-top{z-index:0} /* 하이라이트 엣지는 노드 아래(노드 위로 오지 않게) */
+  #pm-labels{z-index:0}   /* 엣지 라벨도 노드 아래 — 라벨만 클릭 가능(pointer-events) */
+  #pm-edges path{fill:none;stroke-width:1.7;transition:opacity .15s}  /* 선 색은 출발 계층별로 인라인 지정 */
+  #pm-edges.dim path{opacity:.09}
+  #pm-edges-top path{fill:none;stroke:var(--hl);stroke-width:2.8}
+  /* 항상 보이는 클릭형 엣지 라벨 (테두리 색 = 그 엣지 색) */
+  .pm-elabel{pointer-events:auto;cursor:pointer}
+  .pm-elabel .pm-el-bg{fill:var(--panel);stroke-width:1.4;transition:opacity .15s}
+  .pm-elabel .pm-el-t{fill:var(--text);font-size:10.5px;font-weight:600;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;transition:opacity .15s}
+  .pm-elabel:hover .pm-el-bg{filter:brightness(.96)}
+  #pm-labels.dim .pm-elabel:not(.on){opacity:.2}
+  .pm-elabel.on .pm-el-bg{stroke-width:2.4}
+  .pm-elabel.on .pm-el-t{font-weight:700}
+  .pm-col{display:flex;flex-direction:column;justify-content:center;gap:22px}
+  .pm-node{position:relative;z-index:1;width:250px;background:var(--panel);cursor:pointer;
+    border:1px solid var(--border);border-top:3px solid var(--lc,var(--muted));
+    border-radius:var(--radius);padding:12px 15px;box-shadow:0 2px 8px rgba(15,23,42,.07);
+    transition:opacity .15s,box-shadow .15s,filter .15s}
+  .pm-node[data-cat=entry]{--lc:var(--entry)}
+  .pm-node[data-cat=endpoint]{--lc:var(--endpoint)}
+  .pm-node[data-cat=engine]{--lc:var(--engine)}
+  .pm-node[data-cat=data]{--lc:var(--data)}
+  .pm-node[data-cat=external]{--lc:var(--external)}
+  .pm-node[data-cat=job]{--lc:var(--job)}
+  .pm-node.dim{opacity:.2;filter:saturate(.4)}
+  .pm-node.hl{box-shadow:0 0 0 2px var(--lc),0 6px 16px rgba(15,23,42,.18);z-index:2}
+  .pm-cat{display:inline-block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--lc,var(--muted));margin-bottom:3px}
+  .pm-title{font-weight:600;font-size:13.5px}
+  .pm-sub{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--muted);
+    margin:4px 0;word-break:break-all}
+  .pm-desc{font-size:12.5px;color:var(--muted)}
+
+  .pm-aux{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+  .pm-aux .pm-node{width:100%;cursor:default}
+  @media(max-width:760px){.pm-aux{grid-template-columns:1fr}.pm-stats{grid-template-columns:repeat(2,1fr)}}
+
+  .pm-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:22px;font-size:12px;color:var(--muted)}
+  .pm-legend span{display:inline-flex;align-items:center;gap:6px}
+  .pm-legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .pm-foot{margin-top:20px;font-size:12px;color:var(--muted)}
+  .pm-foot code{background:var(--code);padding:2px 6px;border-radius:5px;font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="pm">
+  <header class="pm-head">
+    <div>
+      <h1>Project Manager</h1>
+      <p class="pm-sub2">Next.js 14 (App Router) · TypeScript · Tailwind CSS · 스캔 2026-07-07</p>
+    </div>
+    <div class="pm-badge">동작 구조 플로우차트</div>
+  </header>
+
+  <div class="pm-stats">
+    <div class="pm-stat"><b>48</b><span>스캔한 파일</span></div>
+    <div class="pm-stat"><b>10</b><span>엔드포인트(페이지·API)</span></div>
+    <div class="pm-stat"><b>11</b><span>엔진(핵심 모듈)</span></div>
+    <div class="pm-stat"><b>1</b><span>외부 연동</span></div>
+  </div>
+
+  <div class="pm-features">
+    <span class="lbl">기능 흐름:</span>
+    <div id="pm-feat-list" style="display:contents"></div>
+  </div>
+  <div class="pm-featcap" id="pm-feat-cap" hidden></div>
+
+  <div class="pm-viewport" id="pm-viewport">
+    <div class="pm-canvas" id="pm-canvas">
+      <div class="pm-graph" id="pm-graph">
+        <svg id="pm-edges" aria-hidden="true"></svg>
+        <svg id="pm-edges-top" aria-hidden="true"></svg>
+        <svg id="pm-labels"></svg>
+
+        <article class="pm-node" id="n-layout" data-cat="entry">
+          <span class="pm-cat">Entry</span>
+          <div class="pm-title">앱 셸 · 레이아웃</div>
+          <div class="pm-sub">app/layout.tsx</div>
+          <div class="pm-desc">모든 라우트를 감싸는 루트 레이아웃. 헤더·네비·테마, 현재 프로젝트 표시.</div>
+        </article>
+
+        <article class="pm-node" id="n-p-dash" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">대시보드</div>
+          <div class="pm-sub">app/page.tsx</div>
+          <div class="pm-desc">전체 통계·토큰·북마크·프로젝트 카드(소스별 그룹).</div>
+        </article>
+        <article class="pm-node" id="n-p-project" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">프로젝트 상세</div>
+          <div class="pm-sub">app/projects/[project]/page.tsx</div>
+          <div class="pm-desc">한 프로젝트의 세션 목록·집계, 구조 맵 버튼.</div>
+        </article>
+        <article class="pm-node" id="n-p-session" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">세션 상세</div>
+          <div class="pm-sub">app/projects/[project]/[session]/page.tsx</div>
+          <div class="pm-desc">대화 타임라인 렌더. 실시간 새로고침·사이드카·스크롤 네비.</div>
+        </article>
+        <article class="pm-node" id="n-p-map" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">구조 맵 뷰어</div>
+          <div class="pm-sub">app/projects/[project]/map/page.tsx</div>
+          <div class="pm-desc">이 파일(project-map.html)을 iframe으로 조회.</div>
+        </article>
+        <article class="pm-node" id="n-p-timeline" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">타임라인</div>
+          <div class="pm-sub">app/timeline/page.tsx</div>
+          <div class="pm-desc">모든 세션을 날짜별 시간순으로.</div>
+        </article>
+        <article class="pm-node" id="n-p-search" data-cat="endpoint">
+          <span class="pm-cat">Page</span>
+          <div class="pm-title">검색 UI</div>
+          <div class="pm-sub">app/search/page.tsx (client)</div>
+          <div class="pm-desc">디바운스 입력 → 검색 API 호출·하이라이트.</div>
+        </article>
+        <article class="pm-node" id="n-a-search" data-cat="endpoint">
+          <span class="pm-cat">API</span>
+          <div class="pm-title">검색 API</div>
+          <div class="pm-sub">app/api/search/route.ts</div>
+          <div class="pm-desc">전 세션 본문·도구·사고과정 통합 검색.</div>
+        </article>
+        <article class="pm-node" id="n-a-sidecar" data-cat="endpoint">
+          <span class="pm-cat">API</span>
+          <div class="pm-title">사이드카 API</div>
+          <div class="pm-sub">app/api/sidecar/route.ts · GET/POST</div>
+          <div class="pm-desc">북마크·태그·메모 읽기/저장.</div>
+        </article>
+        <article class="pm-node" id="n-a-summarize" data-cat="endpoint">
+          <span class="pm-cat">API</span>
+          <div class="pm-title">요약 생성 API</div>
+          <div class="pm-sub">app/api/summarize/route.ts</div>
+          <div class="pm-desc">세션을 Claude로 요약해 캐시.</div>
+        </article>
+        <article class="pm-node" id="n-a-map" data-cat="endpoint">
+          <span class="pm-cat">API</span>
+          <div class="pm-title">구조맵 서빙 API</div>
+          <div class="pm-sub">app/api/project-map/route.ts</div>
+          <div class="pm-desc">projectDir→cwd 로 해석해 docs/project-map.html 서빙.</div>
+        </article>
+
+        <article class="pm-node" id="n-e-projects" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">프로젝트·세션 집계 (허브)</div>
+          <div class="pm-sub">lib/projects.ts</div>
+          <div class="pm-desc">멀티소스 병합·dedup, 목록/집계/단일세션, mtime 캐시, cwd·맵 감지.</div>
+        </article>
+        <article class="pm-node" id="n-e-parser" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">jsonl 파서</div>
+          <div class="pm-sub">lib/parser.ts</div>
+          <div class="pm-desc">transcript 라인을 타입드 메시지/블록·토큰·메타로 파싱.</div>
+        </article>
+        <article class="pm-node" id="n-e-search" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">통합 검색</div>
+          <div class="pm-sub">lib/search.ts</div>
+          <div class="pm-desc">모든 프로젝트 파일을 훑어 히트 수집.</div>
+        </article>
+        <article class="pm-node" id="n-e-summarize" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">AI 요약 생성</div>
+          <div class="pm-sub">lib/summarize.ts</div>
+          <div class="pm-desc">대화를 트랜스크립트로 만들어 Claude 호출.</div>
+        </article>
+        <article class="pm-node" id="n-e-store" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">사이드카 저장소</div>
+          <div class="pm-sub">lib/store.ts</div>
+          <div class="pm-desc">북마크/태그/메모/요약 캐시 읽기·쓰기.</div>
+        </article>
+        <article class="pm-node" id="n-e-projectmap" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">구조맵 파일 접근</div>
+          <div class="pm-sub">lib/projectMap.ts</div>
+          <div class="pm-desc">Windows→WSL 경로 변환 후 docs/project-map.html 감지·읽기.</div>
+        </article>
+        <article class="pm-node" id="n-e-pricing" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">비용 추정</div>
+          <div class="pm-sub">lib/pricing.ts</div>
+          <div class="pm-desc">모델별 단가로 토큰→추정 비용.</div>
+        </article>
+        <article class="pm-node" id="n-e-paths" data-cat="engine">
+          <span class="pm-cat">Engine</span>
+          <div class="pm-title">루트 경로 해석</div>
+          <div class="pm-sub">lib/paths.ts</div>
+          <div class="pm-desc">CLAUDE_PROJECTS_DIRS 등으로 소스 루트·WSL/Windows 판별.</div>
+        </article>
+        <article class="pm-node" id="n-e-render" data-cat="engine">
+          <span class="pm-cat">View</span>
+          <div class="pm-title">대화 렌더링 컴포넌트</div>
+          <div class="pm-sub">components/Conversation·MessageView·ToolCall·Markdown·ThinkingBlock</div>
+          <div class="pm-desc">메시지·도구호출·마크다운·사고과정을 사람이 읽는 형태로.</div>
+        </article>
+        <article class="pm-node" id="n-e-widgets" data-cat="engine">
+          <span class="pm-cat">View</span>
+          <div class="pm-title">UI 위젯·프리미티브</div>
+          <div class="pm-sub">components/ui/*, ProjectCard·SessionRow·StatTile·TokenBreakdown·SessionSidecar·AutoRefresh·ScrollNav·HeaderProject</div>
+          <div class="pm-desc">카드·뱃지·통계·사이드카·실시간·스크롤·헤더 등 화면 조각.</div>
+        </article>
+        <article class="pm-node" id="n-e-format" data-cat="engine">
+          <span class="pm-cat">Util</span>
+          <div class="pm-title">표시 포맷·유틸</div>
+          <div class="pm-sub">lib/format.ts · lib/cn.ts · lib/currentProject.ts · lib/types.ts</div>
+          <div class="pm-desc">날짜·숫자 포맷(로케일 비의존), 클래스 조합, 헤더 스토어, 타입.</div>
+        </article>
+
+        <article class="pm-node" id="n-d-jsonl" data-cat="data">
+          <span class="pm-cat">Data</span>
+          <div class="pm-title">Claude 세션 로그 (주 입력)</div>
+          <div class="pm-sub">~/.claude/projects/**/*.jsonl · 멀티소스(WSL + /mnt/c Windows)</div>
+          <div class="pm-desc">읽기 전용. 프로젝트/세션의 원천 데이터.</div>
+        </article>
+        <article class="pm-node" id="n-d-sidecar" data-cat="data">
+          <span class="pm-cat">Data</span>
+          <div class="pm-title">사이드카 저장</div>
+          <div class="pm-sub">data/sidecar.json</div>
+          <div class="pm-desc">북마크·태그·메모·요약 캐시(사용자 부가 데이터).</div>
+        </article>
+        <article class="pm-node" id="n-d-map" data-cat="data">
+          <span class="pm-cat">Data</span>
+          <div class="pm-title">구조 맵 산출물</div>
+          <div class="pm-sub">&lt;cwd&gt;/docs/project-map.html</div>
+          <div class="pm-desc">project-map 스킬 결과. 이 뷰어가 조회.</div>
+        </article>
+
+        <article class="pm-node" id="n-x-anthropic" data-cat="external">
+          <span class="pm-cat">External</span>
+          <div class="pm-title">Anthropic Claude API</div>
+          <div class="pm-sub">@anthropic-ai/sdk</div>
+          <div class="pm-desc">세션 요약 생성 호출. 자격증명은 런타임 자동 해석.</div>
+        </article>
+      </div>
+    </div>
+
+    <div class="pm-zoom">
+      <button type="button" id="pm-zin" title="확대" aria-label="확대">＋</button>
+      <div class="pm-zval" id="pm-zval">100%</div>
+      <button type="button" id="pm-zout" title="축소" aria-label="축소">－</button>
+      <button type="button" id="pm-zfit" title="전체 맞춤" aria-label="전체 맞춤">⤢</button>
+    </div>
+    <div class="pm-hint">노드·기능·엣지 라벨 클릭: 관련 흐름만 강조 · 드래그 이동 · 휠 확대/축소</div>
+  </div>
+
+  <div class="pm-aux">
+    <article class="pm-node" data-cat="job">
+      <span class="pm-cat">Config</span>
+      <div class="pm-title">빌드·환경 설정</div>
+      <div class="pm-sub">next.config.mjs · tailwind.config.ts · tsconfig.json · postcss.config.mjs · .env.local(CLAUDE_PROJECTS_DIRS)</div>
+      <div class="pm-desc">Next/Tailwind/TS 설정과 멀티소스 루트·데이터 경로 지정.</div>
+    </article>
+  </div>
+
+  <div class="pm-legend">
+    <span><i style="background:var(--entry)"></i>진입점</span>
+    <span><i style="background:var(--endpoint)"></i>엔드포인트</span>
+    <span><i style="background:var(--engine)"></i>엔진</span>
+    <span><i style="background:var(--data)"></i>데이터</span>
+    <span><i style="background:var(--external)"></i>외부</span>
+    <span><i style="background:var(--job)"></i>설정</span>
+  </div>
+  <footer class="pm-foot">
+    재생성: <code>/project-map</code> · 이 파일은 자립형이며 프로젝트에 함께 커밋된다(Project_Manager가 조회).
+  </footer>
+</div>
+
+<script>
+var EDGES = [
+  ["n-layout","n-p-dash"],["n-layout","n-p-project"],["n-layout","n-p-session"],
+  ["n-layout","n-p-map"],["n-layout","n-p-timeline"],["n-layout","n-p-search"],
+
+  ["n-p-dash","n-e-projects","globalStats"],["n-p-dash","n-e-store","getAllSidecar"],["n-p-dash","n-e-pricing","estimateCost"],["n-p-dash","n-e-widgets","render"],
+  ["n-p-project","n-e-projects","getProjectSessions"],["n-p-project","n-e-store","getAllSidecar"],["n-p-project","n-e-projectmap","projectMapMtime"],
+  ["n-p-session","n-e-projects","getSession"],["n-p-session","n-e-store","getSidecar"],["n-p-session","n-e-render","render"],
+  ["n-p-map","n-e-projects","getProjectCwd"],["n-p-map","n-e-projectmap","projectMapMtime"],
+  ["n-p-timeline","n-e-projects","listAllSessions"],
+  ["n-p-search","n-a-search","fetch"],
+  ["n-a-search","n-e-search","searchAll"],
+  ["n-a-sidecar","n-e-store","get/patch"],
+  ["n-a-summarize","n-e-summarize","generateSummary"],
+  ["n-a-map","n-e-projects","getProjectCwd"],["n-a-map","n-e-projectmap","readProjectMap"],
+
+  ["n-e-projects","n-e-parser","parseSessionFile"],["n-e-projects","n-e-paths","roots"],["n-e-projects","n-e-projectmap","projectMapMtime"],
+  ["n-e-search","n-e-projects","getSessionFiles"],
+  ["n-e-parser","n-d-jsonl","read"],
+  ["n-e-paths","n-d-jsonl","resolve"],
+  ["n-e-store","n-d-sidecar","read/write"],
+  ["n-e-projectmap","n-d-map","read"],
+  ["n-e-summarize","n-x-anthropic","messages.create"],
+  ["n-e-render","n-e-format","format"],["n-e-widgets","n-e-format","format"]
+];
+var FEATURES = [
+  {id:"f-dash", name:"대시보드", desc:"전 프로젝트의 세션·토큰·비용 통계와 북마크를 모아 보여주는 첫 화면.", nodes:["n-layout","n-p-dash","n-e-projects","n-e-store","n-e-pricing","n-e-widgets","n-e-parser","n-e-paths","n-e-format","n-d-jsonl","n-d-sidecar"]},
+  {id:"f-project", name:"프로젝트 상세", desc:"한 프로젝트의 세션 목록·메타·사이드카·구조 맵 유무를 정리해 보여줌.", nodes:["n-layout","n-p-project","n-e-projects","n-e-store","n-e-projectmap","n-e-parser","n-e-paths","n-d-jsonl","n-d-sidecar","n-d-map"]},
+  {id:"f-session", name:"세션 대화 보기", desc:"jsonl을 파싱해 대화를 도구 호출·결과까지 사람이 읽기 좋게 렌더.", nodes:["n-layout","n-p-session","n-e-projects","n-e-store","n-e-render","n-e-parser","n-e-paths","n-e-format","n-d-jsonl","n-d-sidecar"]},
+  {id:"f-search", name:"통합 검색", desc:"모든 세션 본문을 훑어 키워드로 찾아 결과를 한데 모음.", nodes:["n-layout","n-p-search","n-a-search","n-e-search","n-e-projects","n-e-parser","n-e-paths","n-d-jsonl"]},
+  {id:"f-summary", name:"AI 요약 생성", desc:"Claude API로 세션 내용을 요약하고 결과를 캐시.", nodes:["n-a-summarize","n-e-summarize","n-x-anthropic"]},
+  {id:"f-sidecar", name:"북마크·태그·메모", desc:"세션별 별표·태그·메모를 사이드카 저장소에 읽고 씀.", nodes:["n-a-sidecar","n-e-store","n-d-sidecar"]},
+  {id:"f-map", name:"구조 맵 보기", desc:"프로젝트의 project-map.html을 감지해 iframe으로 표시.", nodes:["n-layout","n-p-map","n-a-map","n-e-projects","n-e-projectmap","n-d-map"]},
+  {id:"f-timeline", name:"타임라인", desc:"전 세션을 시간순으로 배열해 활동 흐름을 조망.", nodes:["n-layout","n-p-timeline","n-e-projects","n-e-parser","n-e-paths","n-d-jsonl"]}
+];
+
+(function(){
+  var NS='http://www.w3.org/2000/svg';
+  var viewport=document.getElementById('pm-viewport');
+  var canvas=document.getElementById('pm-canvas');
+  var graph=document.getElementById('pm-graph');
+  var svg=document.getElementById('pm-edges');
+  var topSvg=document.getElementById('pm-edges-top');
+  var labSvg=document.getElementById('pm-labels');
+  var zval=document.getElementById('pm-zval');
+  var featList=document.getElementById('pm-feat-list');
+  var st={scale:1,tx:0,ty:0,min:0.15,max:2.5};
+  var built=false, ADJ={out:{},pre:{}}, focusRef=null, topList=[], activeKeys=null;
+  var EDGE_COL='#111827';   // 엣지는 전부 검정
+  function catColor(id){ return EDGE_COL; }
+  function catKey(id){ return 'def'; }
+
+  function byId(id){ return document.getElementById(id); }
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function apply(){ canvas.style.transform='translate('+st.tx+'px,'+st.ty+'px) scale('+st.scale+')';
+    if(zval) zval.textContent=Math.round(st.scale*100)+'%'; }
+  function zoomAround(f,cx,cy){ var ns=clamp(st.scale*f,st.min,st.max);
+    st.tx=cx-(cx-st.tx)*(ns/st.scale); st.ty=cy-(cy-st.ty)*(ns/st.scale); st.scale=ns; apply(); }
+  function fit(){ var W=graph.offsetWidth,H=graph.offsetHeight,vw=viewport.clientWidth,vh=viewport.clientHeight;
+    var s=clamp(Math.min((vw-32)/W,(vh-32)/H),st.min,st.max);
+    st.scale=s; st.tx=Math.max(16,(vw-W*s)/2); st.ty=Math.max(16,(vh-H*s)/2); apply(); }
+
+  function build(){
+    if(built) return; built=true;
+    var nodes=[].slice.call(graph.querySelectorAll('.pm-node'));
+    var idx={}; nodes.forEach(function(n,i){ idx[n.id]=i; });
+    var out={},pre={},indeg={};
+    nodes.forEach(function(n){ out[n.id]=[];pre[n.id]=[];indeg[n.id]=0; });
+    EDGES.forEach(function(e){ if(out[e[0]]&&(e[1] in indeg)&&e[0]!==e[1]){ out[e[0]].push(e[1]); pre[e[1]].push(e[0]); indeg[e[1]]++; } });
+    ADJ.out=out; ADJ.pre=pre;
+    var depth={},din={};
+    nodes.forEach(function(n){ depth[n.id]=0; din[n.id]=indeg[n.id]; });
+    var q=nodes.filter(function(n){ return din[n.id]===0; }).map(function(n){ return n.id; });
+    var seen={};
+    while(q.length){ var u=q.shift(); seen[u]=1;
+      out[u].forEach(function(v){ if(depth[u]+1>depth[v]) depth[v]=depth[u]+1; if(--din[v]===0) q.push(v); }); }
+    nodes.forEach(function(n){ if(!seen[n.id]) depth[n.id]=depth[n.id]||0; });
+    var maxD=0; nodes.forEach(function(n){ if(depth[n.id]>maxD) maxD=depth[n.id]; });
+    var CATO={entry:0,endpoint:1,engine:2,data:3,external:4,job:5};
+    var cols=[]; for(var d=0; d<=maxD; d++) cols[d]=[];
+    nodes.forEach(function(n){ cols[depth[n.id]].push(n.id); });
+    cols.forEach(function(c){ c.sort(function(a,b){
+      var ca=(CATO[nodes[idx[a]].dataset.cat]||9),cb=(CATO[nodes[idx[b]].dataset.cat]||9); return ca-cb||idx[a]-idx[b]; }); });
+    function pos(col){ var m={}; col.forEach(function(id,i){ m[id]=i; }); return m; }
+    function avg(list,p,fb){ var s=0,c=0; for(var i=0;i<list.length;i++){ if(list[i] in p){ s+=p[list[i]]; c++; } } return c?s/c:fb; }
+    function bary(dir){ var s=dir>0?1:maxD-1,e=dir>0?maxD+1:-1;
+      for(var d=s; d!==e; d+=dir){ if(d<0||d>maxD) continue; var adj=dir>0?cols[d-1]:cols[d+1]; if(!adj) continue;
+        var p=pos(adj),neigh=dir>0?pre:out,cur=pos(cols[d]);
+        cols[d].sort(function(a,b){ return avg(neigh[a],p,cur[a])-avg(neigh[b],p,cur[b]); }); } }
+    for(var k=0;k<3;k++) bary(1);
+    for(var k2=0;k2<2;k2++) bary(-1);
+    nodes.forEach(function(n){ if(n.parentNode) n.parentNode.removeChild(n); });
+    for(var d2=0; d2<=maxD; d2++){ var col=document.createElement('div'); col.className='pm-col';
+      cols[d2].forEach(function(id){ col.appendChild(nodes[idx[id]]); }); graph.appendChild(col); }
+  }
+
+  function edgeGeom(a,b){
+    var s=st.scale||1, gb=graph.getBoundingClientRect();
+    var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+    var ax=(ra.right-gb.left)/s, ay=(ra.top-gb.top)/s+(ra.height/s)/2;
+    var bx=(rb.left-gb.left)/s, by=(rb.top-gb.top)/s+(rb.height/s)/2;
+    if(bx<ax+6) bx=ax+6;
+    var dx=Math.max(30,(bx-ax)*0.5);
+    return 'M'+ax+' '+ay+' C'+(ax+dx)+' '+ay+' '+(bx-dx)+' '+by+' '+bx+' '+by;
+  }
+  function drawEdges(){
+    while(svg.firstChild) svg.removeChild(svg.firstChild);
+    var vb='0 0 '+graph.offsetWidth+' '+graph.offsetHeight;
+    svg.setAttribute('viewBox',vb); topSvg.setAttribute('viewBox',vb); labSvg.setAttribute('viewBox',vb);
+    EDGES.forEach(function(e){ var a=byId(e[0]),b=byId(e[1]); if(!a||!b) return;
+      var p=document.createElementNS(NS,'path'); p.setAttribute('d',edgeGeom(a,b));
+      p.setAttribute('stroke',catColor(e[0]));
+      p.setAttribute('data-from',e[0]); p.setAttribute('data-to',e[1]);
+      svg.appendChild(p); });
+    drawLabels();
+    drawTop(topList);
+  }
+  function drawLabels(){
+    while(labSvg.firstChild) labSvg.removeChild(labSvg.firstChild);
+    var s=st.scale||1, gb=graph.getBoundingClientRect();
+    EDGES.forEach(function(e){ var desc=e[2]; if(!desc) return;
+      var a=byId(e[0]),b=byId(e[1]); if(!a||!b) return;
+      var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+      var ax=(ra.right-gb.left)/s, ay=(ra.top-gb.top)/s+(ra.height/s)/2;
+      var bx=(rb.left-gb.left)/s, by=(rb.top-gb.top)/s+(rb.height/s)/2;
+      if(bx<ax+6) bx=ax+6;
+      var mx=(ax+bx)/2, my=(ay+by)/2, w=Math.max(28, desc.length*7+12), h=17;
+      var g=document.createElementNS(NS,'g'); g.setAttribute('class','pm-elabel');
+      g.setAttribute('data-from',e[0]); g.setAttribute('data-to',e[1]);
+      var r=document.createElementNS(NS,'rect');
+      r.setAttribute('x',mx-w/2); r.setAttribute('y',my-h/2); r.setAttribute('width',w); r.setAttribute('height',h);
+      r.setAttribute('rx',4); r.setAttribute('class','pm-el-bg'); r.setAttribute('stroke',catColor(e[0])); g.appendChild(r);
+      var t=document.createElementNS(NS,'text');
+      t.setAttribute('x',mx); t.setAttribute('y',my); t.setAttribute('text-anchor','middle');
+      t.setAttribute('dominant-baseline','central'); t.setAttribute('class','pm-el-t'); t.textContent=desc;
+      g.appendChild(t); labSvg.appendChild(g);
+    });
+    styleLabels();
+  }
+  function styleLabels(){
+    var labs=labSvg.querySelectorAll('.pm-elabel');
+    if(!activeKeys){ labSvg.classList.remove('dim'); [].forEach.call(labs,function(g){ g.classList.remove('on'); }); return; }
+    labSvg.classList.add('dim');
+    [].forEach.call(labs,function(g){ g.classList.toggle('on', !!activeKeys[g.getAttribute('data-from')+'|'+g.getAttribute('data-to')]); });
+  }
+  function drawTop(list){
+    while(topSvg.firstChild) topSvg.removeChild(topSvg.firstChild);
+    topList=list||[];
+    if(!topList.length) return;
+    var s=st.scale||1, gb=graph.getBoundingClientRect();
+    topList.forEach(function(e){ var a=byId(e[0]),b=byId(e[1]); if(!a||!b) return;
+      var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+      var ax=(ra.right-gb.left)/s, ay=(ra.top-gb.top)/s+(ra.height/s)/2;
+      var bx=(rb.left-gb.left)/s, by=(rb.top-gb.top)/s+(rb.height/s)/2;
+      if(bx<ax+6) bx=ax+6; var dx=Math.max(30,(bx-ax)*0.5);
+      var p=document.createElementNS(NS,'path');
+      p.setAttribute('d','M'+ax+' '+ay+' C'+(ax+dx)+' '+ay+' '+(bx-dx)+' '+by+' '+bx+' '+by);
+      topSvg.appendChild(p);
+    });
+  }
+
+  function applyHL(nodeSet,edgeList){
+    var els=graph.querySelectorAll('.pm-node');
+    if(!nodeSet){ [].forEach.call(els,function(n){ n.classList.remove('hl','dim'); });
+      svg.classList.remove('dim'); activeKeys=null; styleLabels(); drawTop([]); return; }
+    [].forEach.call(els,function(n){ var on=nodeSet.has(n.id); n.classList.toggle('hl',on); n.classList.toggle('dim',!on); });
+    svg.classList.add('dim');
+    activeKeys={}; (edgeList||[]).forEach(function(e){ activeKeys[e[0]+'|'+e[1]]=1; });
+    styleLabels(); drawTop(edgeList);
+  }
+  function focusNode(id){ var set={}; set[id]=1; var el=[];
+    (ADJ.out[id]||[]).forEach(function(v){ set[v]=1; el.push([id,v]); });
+    (ADJ.pre[id]||[]).forEach(function(u){ set[u]=1; el.push([u,id]); });
+    applyHL({has:function(x){return !!set[x];}}, el); }
+  function focusEdge(from,to){ var set={}; set[from]=1; set[to]=1;
+    applyHL({has:function(x){return !!set[x];}}, [[from,to]]); }
+  function focusFeature(f){ var set={}; f.nodes.forEach(function(x){ set[x]=1; });
+    var el=EDGES.filter(function(e){ return set[e[0]]&&set[e[1]]; });
+    applyHL({has:function(x){return !!set[x];}}, el); }
+  function setActiveChip(id){
+    if(featList){ [].forEach.call(featList.children,function(b){ b.classList.toggle('on', b.dataset.feat===id); }); }
+    var cap=byId('pm-feat-cap'); if(!cap) return;
+    var f=null; for(var i=0;i<FEATURES.length;i++){ if(FEATURES[i].id===id){ f=FEATURES[i]; break; } }
+    if(f&&f.desc){ cap.textContent=''; var s=document.createElement('b'); s.textContent=f.name;
+      cap.appendChild(s); cap.appendChild(document.createTextNode(' — '+f.desc)); cap.hidden=false; }
+    else { cap.hidden=true; cap.textContent=''; } }
+  function clearFocus(){ focusRef=null; applyHL(null); setActiveChip(null); }
+
+  function buildChips(){ if(!featList) return; var seen={};
+    while(featList.firstChild) featList.removeChild(featList.firstChild);  // init 두 번 호출돼도 칩 중복 방지
+    FEATURES.forEach(function(f){ if(!f||!f.id||seen[f.id]) return; seen[f.id]=1;
+      var b=document.createElement('button'); b.type='button';
+      b.className='pm-chip'; b.textContent=f.name; b.dataset.feat=f.id;
+      b.addEventListener('click',function(){
+        if(focusRef&&focusRef.t==='f'&&focusRef.id===f.id){ clearFocus(); }
+        else { focusRef={t:'f',id:f.id}; focusFeature(f); setActiveChip(f.id); }
+      });
+      featList.appendChild(b); }); }
+
+  byId('pm-zin').addEventListener('click',function(){ zoomAround(1.2,viewport.clientWidth/2,viewport.clientHeight/2); });
+  byId('pm-zout').addEventListener('click',function(){ zoomAround(1/1.2,viewport.clientWidth/2,viewport.clientHeight/2); });
+  byId('pm-zfit').addEventListener('click',fit);
+  viewport.addEventListener('wheel',function(e){ e.preventDefault(); var r=viewport.getBoundingClientRect();
+    zoomAround(e.deltaY<0?1.1:1/1.1, e.clientX-r.left, e.clientY-r.top); },{passive:false});
+
+  var drag=null, moved=false, downTarget=null;
+  viewport.addEventListener('pointerdown',function(e){
+    if(e.target.closest('.pm-zoom')) return;
+    e.preventDefault(); moved=false; downTarget=e.target;
+    drag={x:e.clientX,y:e.clientY,tx:st.tx,ty:st.ty};
+    viewport.classList.add('grabbing');
+    try{ viewport.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  viewport.addEventListener('pointermove',function(e){
+    if(!drag) return;
+    if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4) moved=true;
+    st.tx=drag.tx+(e.clientX-drag.x); st.ty=drag.ty+(e.clientY-drag.y); apply();
+  });
+  function endDrag(){
+    if(drag && !moved && downTarget){
+      var lab=downTarget.closest && downTarget.closest('.pm-elabel');
+      var node=downTarget.closest && downTarget.closest('.pm-node');
+      if(lab){ var f=lab.getAttribute('data-from'), t=lab.getAttribute('data-to');
+        if(focusRef&&focusRef.t==='e'&&focusRef.f===f&&focusRef.tid===t){ clearFocus(); }
+        else { focusRef={t:'e',f:f,tid:t}; focusEdge(f,t); setActiveChip(null); } }
+      else if(node){ if(focusRef&&focusRef.t==='n'&&focusRef.id===node.id){ clearFocus(); }
+        else { focusRef={t:'n',id:node.id}; focusNode(node.id); setActiveChip(null); } }
+      else if(!(downTarget.closest && downTarget.closest('.pm-zoom'))){ clearFocus(); }
+    }
+    drag=null; moved=false; downTarget=null; viewport.classList.remove('grabbing');
+  }
+  viewport.addEventListener('pointerup',endDrag);
+  viewport.addEventListener('pointercancel',endDrag);
+
+  function init(){ build(); buildChips(); drawEdges(); fit(); }
+  window.addEventListener('load',init);
+  window.addEventListener('resize',function(){ requestAnimationFrame(drawEdges); });
+  if(window.ResizeObserver) new ResizeObserver(function(){ requestAnimationFrame(drawEdges); }).observe(graph);
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){ drawEdges(); fit(); });
+  init();
+})();
+</script>
+</body>
+</html>
