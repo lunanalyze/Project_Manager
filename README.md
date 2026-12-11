@@ -19,7 +19,7 @@ Claude 세션 로그를 여러 위치에서 함께 읽을 수 있습니다(예: 
 
 ```bash
 # 여러 소스 병합 (콤마 구분) — 권장
-CLAUDE_PROJECTS_DIRS=/home/raspvery/.claude/projects,/mnt/c/Users/JBB/.claude/projects npm run dev
+CLAUDE_PROJECTS_DIRS="$HOME/.claude/projects,/mnt/c/path/to/.claude/projects" npm run dev
 
 # 단일 소스만
 CLAUDE_PROJECTS_DIR=/path/to/projects npm run dev

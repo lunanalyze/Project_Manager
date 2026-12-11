@@ -44,7 +44,7 @@ export interface SessionMeta {
   sessionId: string;
   /** 절대 파일 경로 */
   file: string;
-  /** 인코딩된 프로젝트 폴더명 (예: -home-raspvery-JB-Worldcup) */
+  /** 인코딩된 프로젝트 폴더명 (예: -projects-my-app) */
   projectDir: string;
   /** 실제 작업 디렉토리 (jsonl cwd 에서 추출) */
   cwd: string;

@@ -5,7 +5,7 @@
 /* ─────────────────────────────────────────────────────────────
    디자인 토큰 — Claude_Manager UI 표준(selections.json)을 반영.
    theme: "violet" → primary/ring/chart, radius: "subtle" → --radius.
-   (단일 원본: /home/raspvery/Claude_Manager/docs/standards/ui/selections.json)
+   (단일 원본: Claude_Manager/docs/standards/ui/selections.json)
    ───────────────────────────────────────────────────────────── */
 :root {
   --background: 0 0% 100%;

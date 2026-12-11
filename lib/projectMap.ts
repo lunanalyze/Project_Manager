@@ -9,7 +9,7 @@ import path from "node:path";
 const REL_PATH = ["docs", "project-map.html"] as const;
 
 /**
- * Windows 경로(`C:\Users\...`)를 WSL 마운트 경로(`/mnt/c/Users/...`)로 변환.
+ * Windows 경로(`C:\path\to\project`)를 WSL 마운트 경로(`/mnt/c/path/to/project`)로 변환.
  * 이미 POSIX 경로면 백슬래시만 정리해 그대로 반환.
  * Windows에서 돌린 프로젝트는 jsonl cwd 가 드라이브 경로라 이 변환이 필요하다.
  */
